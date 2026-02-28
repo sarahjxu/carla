@@ -4,6 +4,7 @@
 #include "Util/SensorSpawnerActor.h"
 #include "Carla/Game/CarlaEpisode.h"
 #include "Carla/Game/CarlaGameModeBase.h"
+#include "Carla/Sensor/CeptonLidar.h"
 #include "Carla/Sensor/RayCastLidar.h"
 #include "Carla/Sensor/GnssSensor.h"
 #include "Carla/Sensor/Radar.h"
@@ -260,6 +261,12 @@ void ASensorSpawnerActor::SaveSensorData(float DeltaSeconds)
     {
       const FString FilePath = FPaths::Combine(SaveImagePath, GnssSensor->GetName(), GnssSensor->GetName() + ".json");
       UJsonFileManagerLibrary::SaveGnssDataToJson(FilePath, GnssSensor->GetAltitudeValue(), GnssSensor->GetLatitudeValue(), GnssSensor->GetLongitudeValue(), FrameNumber);
+    }
+
+    if(const ACeptonLidar* LidarSensor = Cast<ACeptonLidar>(CurrentSensor))
+    {
+      const FString FilePath = FPaths::Combine(SaveImagePath, LidarSensor->GetName(), FString::Printf(TEXT("%lld"), FDateTime::Now().ToUnixTimestamp()) + "-Frame_" + FrameNumber + ".ply");
+      UJsonFileManagerLibrary::SaveLidarDataToPly(FilePath, LidarSensor->GetTestPointCloud(), 4); 
     }
 
     if(const ARayCastLidar* LidarSensor = Cast<ARayCastLidar>(CurrentSensor))

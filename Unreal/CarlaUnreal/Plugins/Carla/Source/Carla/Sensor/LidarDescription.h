@@ -69,4 +69,16 @@ struct CARLA_API FLidarDescription
 
   UPROPERTY(EditAnywhere)
   float NoiseStdDev = 0.0f;
+
+  UPROPERTY(EditAnywhere)
+  float HFOV = 60.0f;
+
+  UPROPERTY(EditAnywhere)
+  float VFOV = 25.0f;
+
+  UPROPERTY(EditAnywhere)
+  float MinRange = 20.0f;
+
+  UPROPERTY(EditAnywhere)
+  float MaxRange = 5000.0f;
 };

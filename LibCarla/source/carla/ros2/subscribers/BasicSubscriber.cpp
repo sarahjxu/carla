@@ -3,6 +3,7 @@
 #include "carla/ros2/types/String.h"
 #include "carla/ros2/types/StringPubSubTypes.h"
 #include "carla/ros2/listeners/BasicListener.h"
+#include "carla/ros2/ROS2Utils.h"
 
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/subscriber/Subscriber.hpp>
@@ -51,7 +52,7 @@ namespace ros2 {
     efd::DomainParticipantQos pqos = efd::PARTICIPANT_QOS_DEFAULT;
     pqos.name(_name);
     auto factory = efd::DomainParticipantFactory::get_instance();
-    _impl->_participant = factory->create_participant(0, pqos);
+    _impl->_participant = factory->create_participant(carla::ros2::GetRosDomainId(), pqos);
     if (_impl->_participant == nullptr) {
         std::cerr << "Failed to create DomainParticipant" << std::endl;
         return false;

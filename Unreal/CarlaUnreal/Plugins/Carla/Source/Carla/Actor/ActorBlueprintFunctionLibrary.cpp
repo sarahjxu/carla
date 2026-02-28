@@ -731,6 +731,27 @@ void UActorBlueprintFunctionLibrary::MakeLidarDefinition(
   StdDevLidar.Id = TEXT("noise_stddev");
   StdDevLidar.Type = EActorAttributeType::Float;
   StdDevLidar.RecommendedValues = {TEXT("0.0")};
+  // CEPTON PARAMS
+  // HFOV
+  FActorVariation HFOV;
+  HFOV.Id = TEXT("hfov");
+  HFOV.Type = EActorAttributeType::Float;
+  HFOV.RecommendedValues = {TEXT("60.0")}; // deg
+  // VFOV
+  FActorVariation VFOV;
+  VFOV.Id = TEXT("vfov");
+  VFOV.Type = EActorAttributeType::Float;
+  VFOV.RecommendedValues = {TEXT("25.0")}; // deg
+  // MinRange
+  FActorVariation MinRange;
+  MinRange.Id = TEXT("minrange");
+  MinRange.Type = EActorAttributeType::Float;
+  MinRange.RecommendedValues = {TEXT("0.2")}; // m
+  // MaxRange
+  FActorVariation MaxRange;
+  MaxRange.Id = TEXT("maxrange");
+  MaxRange.Type = EActorAttributeType::Float;
+  MaxRange.RecommendedValues = {TEXT("50.0")}; // m
 
   if (Id == "ray_cast")
   {
@@ -757,6 +778,26 @@ void UActorBlueprintFunctionLibrary::MakeLidarDefinition(
                                   UpperFOV,
                                   LowerFOV,
                                   HorizontalFOV});
+  }
+  if (Id == "cepton")
+  {
+    Definition.Variations.Append({Channels,
+                                  Range,
+                                  PointsPerSecond,
+                                  Frequency,
+                                  UpperFOV,
+                                  LowerFOV,
+                                  AtmospAttenRate,
+                                  NoiseSeed,
+                                  DropOffGenRate,
+                                  DropOffIntensityLimit,
+                                  DropOffAtZeroIntensity,
+                                  StdDevLidar,
+                                  HorizontalFOV,
+                                  HFOV,
+                                  VFOV,
+                                  MinRange,
+                                  MaxRange});
   }
   else
   {
@@ -1431,6 +1472,14 @@ void UActorBlueprintFunctionLibrary::SetLidar(
       RetrieveActorAttributeToFloat("dropoff_zero_intensity", Description.Variations, Lidar.DropOffAtZeroIntensity);
   Lidar.NoiseStdDev =
       RetrieveActorAttributeToFloat("noise_stddev", Description.Variations, Lidar.NoiseStdDev);
+  Lidar.HFOV =
+      RetrieveActorAttributeToFloat("hfov", Description.Variations, Lidar.HFOV);
+  Lidar.VFOV =
+      RetrieveActorAttributeToFloat("vfov", Description.Variations, Lidar.VFOV);
+  Lidar.MinRange =
+      RetrieveActorAttributeToFloat("minrange", Description.Variations, Lidar.MinRange) * TO_CENTIMETERS;
+  Lidar.MaxRange =
+      RetrieveActorAttributeToFloat("maxrange", Description.Variations, Lidar.MaxRange) * TO_CENTIMETERS;
 }
 
 void UActorBlueprintFunctionLibrary::SetGnss(

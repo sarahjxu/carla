@@ -31,6 +31,7 @@
 #include "carla/sensor/s11n/GBufferFloatSerializer.h"
 
 // 2. Add a forward-declaration of the sensor here.
+class ACeptonLidar;
 class ACollisionSensor;
 class ADepthCamera;
 class ANormalsCamera;
@@ -62,6 +63,7 @@ namespace sensor {
   /// Use s11n::NoopSerializer if the sensor does not send data (sensors that
   /// work only on client-side).
   using SensorRegistry = CompositeSerializer<
+    std::pair<ACeptonLidar *, s11n::LidarSerializer>,
     std::pair<ACollisionSensor *, s11n::CollisionEventSerializer>,
     std::pair<ADepthCamera *, s11n::ImageSerializer>,
     std::pair<ANormalsCamera *, s11n::NormalsImageSerializer>,
@@ -91,6 +93,7 @@ namespace sensor {
 #ifdef LIBCARLA_SENSOR_REGISTRY_WITH_SENSOR_INCLUDES
 
 // 4. Include the sensor here.
+#include "Carla/Sensor/CeptonLidar.h"
 #include "Carla/Sensor/CollisionSensor.h"
 #include "Carla/Sensor/DepthCamera.h"
 #include "Carla/Sensor/NormalsCamera.h"

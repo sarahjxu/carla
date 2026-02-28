@@ -104,23 +104,205 @@ float ARayCastLidar::ComputeIntensity(const FSemanticDetection& RawDetection) co
   return IntRec;
 }
 
+
+// Speed of light (m/s)
+static constexpr double c_light1 = 299792458.0;
+
+//==================================================================================================
+// Integrand of Eq. (18)
+//==================================================================================================
+inline double fogIntegrand1(double t,
+                           double R,
+                           double alpha,
+                           double tauH,
+                           double R0)
+{
+    // Compute R' = R - ct/2
+    double Rp = R - 0.5 * c_light * t;
+
+    // Visibility and unit-step conditions:
+    // ξ(R')    = 1 only if R' > 0
+    // U(R0 - R + ct/2) = 1 only if R0 - R + ct/2 > 0
+    if (Rp <= 0.0) return 0.0;
+    if ((R0 - R + 0.5 * c_light1 * t) <= 0.0) return 0.0;
+
+    double sin2 = std::sin((M_PI * t) / (2.0 * tauH));
+    sin2 = sin2 * sin2;
+
+    // Exponential extinction: exp(-2 α (R - ct/2))
+    double exponent = std::exp(-2.0 * alpha * Rp);
+
+    // Full integrand
+    return sin2 * exponent / (Rp * Rp);
+}
+
+//==================================================================================================
+// Simpson's rule over t ∈ [0, 2τH]
+//==================================================================================================
+double simpsonFogIntegral1(double R,
+                          double alpha,
+                          double tauH,
+                          double R0,
+                          int N = 200)       // N must be even; 200 gives stable results
+{
+    const double t0 = 0.0;
+    const double t1 = 2.0 * tauH;
+    const double h  = (t1 - t0) / N;
+
+    double sum = fogIntegrand1(t0, R, alpha, tauH, R0)
+               + fogIntegrand1(t1, R, alpha, tauH, R0);
+
+    // Odd + even terms
+    double odd  = 0.0;
+    double even = 0.0;
+
+    for (int k = 1; k < N; ++k) {
+        double t = t0 + k * h;
+        double fk = fogIntegrand1(t, R, alpha, tauH, R0);
+        if (k & 1) odd  += fk; else even += fk;
+    }
+
+    return (h / 3.0) * (sum + 4.0 * odd + 2.0 * even);
+}
+
+//==================================================================================================
+// Compute soft fog backscatter for R = 0 → R0 in 0.1 m steps
+// Returns vector of soft terms AND writes max(I(R)) & argmax.
+//==================================================================================================
+std::vector<double> computeFogSoftCurve1(double R0,
+                                        double CAP0,
+                                        double beta,
+                                        double alpha,
+                                        double tauH,
+                                        double &imax,
+                                        double &R_at_imax)
+{
+    const double step = 0.1; // 10 cm
+    const int steps = static_cast<int>(R0 / step) + 1;
+
+    std::vector<double> soft(steps);
+
+    imax = -1.0;
+    R_at_imax = 0.0;
+
+    for (int i = 0; i < steps; ++i) {
+        double R = i * step;
+
+        // Simpson integral I(R)
+        double I = simpsonFogIntegral1(R, alpha, tauH, R0);
+
+        // Full soft return
+        double Psoft = CAP0 * beta * I;
+        soft[i] = Psoft;
+
+        // Track maximum
+        if (Psoft > imax) {
+            imax = Psoft;
+            R_at_imax = R;
+        }
+    }
+
+    return soft;
+}
+
 ARayCastLidar::FDetection ARayCastLidar::ComputeDetection(const FHitResult& HitInfo, const FTransform& SensorTransf) const
 {
+  // FDetection Detection;
+  // const FVector HitPoint = HitInfo.ImpactPoint;
+  // Detection.point = SensorTransf.Inverse().TransformPosition(HitPoint);
+
+  // const float Distance = Detection.point.Length();
+
+  // const float AttenAtm = Description.AtmospAttenRate;
+  // const float AbsAtm = exp(-AttenAtm * Distance);
+
+  // const float IntRec = AbsAtm;
+
+  // Detection.intensity = IntRec;
+
   FDetection Detection;
   const FVector HitPoint = HitInfo.ImpactPoint;
   Detection.point = SensorTransf.Inverse().TransformPosition(HitPoint);
+  auto Weather = GetEpisode().GetWeather()->GetCurrentWeather();
 
-  const float Distance = Detection.point.Length();
+  float MOR = 1000 / (Weather.FogDensity * 0.05 + 1);
+  float beta = 0.046f / MOR;
+  // float beta = 0.046 / 50.0;// Weather.FogDistance; // Use distance at which fog begins for MOR (meteorological optical range)
+  float beta_0 = 3e-7; 
+  float tau_h = 20*1e-9;
+  float Distance = Detection.point.Length() / 100.0; // convert to meters
 
-  const float AttenAtm = Description.AtmospAttenRate;
-  const float AbsAtm = exp(-AttenAtm * Distance);
+  float AttenAtm = Description.AtmospAttenRate;
+  float AbsAtm = exp(-AttenAtm * Distance * 100.0);
+  float i = AbsAtm;
+  // float CAP0 = i * pow(Distance, 2)/beta_0;
+  float CAP0 = 1.0 * pow(Distance, 2)/beta_0;
+  // float CAP0 = 1.0 * Distance /beta_0;
+  float alpha = 3.912f / MOR;
+  // float alpha = Weather.FogDensity / 1000.0;
+  float i_hard = i * exp(- 2 * alpha * Distance);
 
-  const float IntRec = AbsAtm;
+  if (Weather.FogDensity == 0) {
+    Detection.intensity = i;
+    return Detection;
+  }
 
-  Detection.intensity = IntRec;
+  // std::vector<float> IR;
+  // for (float R = 0.1f; R < Distance; R += 0.1f) {
+  //     float P = CAP0 * beta * 2.0f * tau_h * std::exp(-2.0f * alpha * Distance) / std::pow(R, 2);
+  //     IR.push_back(P);
+  // }
+
+  // float i_tmp = 0.0f;
+  // size_t R_tmp_index = 0;
+  // if (!IR.empty()) {
+  //     auto max_it = std::max_element(IR.begin(), IR.end());
+  //     i_tmp = *max_it;
+  //     R_tmp_index = std::distance(IR.begin(), max_it);
+  // }
+
+  double i_tmp, Rmax;
+  auto softCurve = computeFogSoftCurve1(Distance, CAP0, beta, alpha, tau_h, i_tmp, Rmax);
+
+  float i_soft = CAP0 * beta * i_tmp;
+  // float i_soft = i_tmp;
+  if (i_soft > i_hard) {
+    // float s = (R_tmp_index + 1) * 0.1f / Distance;
+    float s = Rmax / Distance;
+    float p = -1.0f + static_cast<float>(rand()) / RAND_MAX * 2.0f;
+    float n = pow(2.0f, p);
+    Detection.point.x *= s * n;
+    Detection.point.y *= s * n;
+    Detection.point.z *= s * n;
+    i = i_soft;
+    i = FMath::Clamp(i, 0.6f, 0.8f);
+  } else {
+    i = i_hard;
+    i = FMath::Clamp(i, 0.0f, 1.0f);
+  }
+
+  Detection.intensity = i;
 
   return Detection;
 }
+
+// ARayCastLidar::FDetection ARayCastLidar::ComputeDetection(const FHitResult& HitInfo, const FTransform& SensorTransf) const
+// {
+//   FDetection Detection;
+//   const FVector HitPoint = HitInfo.ImpactPoint;
+//   Detection.point = SensorTransf.Inverse().TransformPosition(HitPoint);
+
+//   const float Distance = Detection.point.Length();
+
+//   const float AttenAtm = Description.AtmospAttenRate;
+//   const float AbsAtm = exp(-AttenAtm * Distance);
+
+//   const float IntRec = AbsAtm;
+
+//   Detection.intensity = IntRec;
+
+//   return Detection;
+// }
 
   void ARayCastLidar::PreprocessRays(uint32_t Channels, uint32_t MaxPointsPerChannel) {
     Super::PreprocessRays(Channels, MaxPointsPerChannel);

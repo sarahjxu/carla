@@ -469,7 +469,7 @@ carla_string_option (
 carla_string_option (
   CARLA_FOONATHAN_MEMORY_VENDOR_VERSION
   "Target foonathan_memory_vendor version."
-  master
+  v0.7-3
 )
 
 carla_string_option (
